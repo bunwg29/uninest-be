@@ -25,6 +25,10 @@ export class R2StorageService {
   private readonly publicUrl: string;
   private readonly isConfigured: boolean;
 
+  isStorageConfigured(): boolean {
+    return this.isConfigured;
+  }
+
   constructor(private readonly configService: ConfigService) {
     const accountId = this.configService.get<string>('R2_ACCOUNT_ID');
     const accessKeyId = this.configService.get<string>('R2_ACCESS_KEY_ID');
@@ -334,7 +338,11 @@ export class R2StorageService {
         STORAGE_LIMITS.ALLOWED_IMAGE_TYPES as readonly string[]
       ).includes(contentType);
 
-      if (isAllowedType && contentLength <= STORAGE_LIMITS.MAX_IMAGE_BYTES) {
+      if (
+        isAllowedType &&
+        contentLength > 0 &&
+        contentLength <= STORAGE_LIMITS.MAX_IMAGE_BYTES
+      ) {
         return;
       }
 

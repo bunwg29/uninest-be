@@ -13,6 +13,7 @@ import { R2StorageService } from '@core/storage';
 import { RefreshToken } from '@modules/auth/entities/refresh-token';
 import { Listing, ListingStatus } from '@modules/listings/entities';
 import { User } from '@modules/users/entities';
+import { LandlordVerificationStatus } from '@modules/users/entities/user';
 import { AdminUserSort, AdminUserStatus, AdminUsersQueryDto } from '../dtos';
 import { AuditLog } from '../entities';
 import { AdminAuditService } from './admin-audit.service';
@@ -78,6 +79,12 @@ export class AdminUsersService {
     if (query.status) {
       builder.andWhere('user.isActive = :isActive', {
         isActive: query.status === AdminUserStatus.ACTIVE,
+      });
+    }
+
+    if (query.reviewStatus) {
+      builder.andWhere('user.verificationStatus = :reviewStatus', {
+        reviewStatus: query.reviewStatus,
       });
     }
 
@@ -154,6 +161,14 @@ export class AdminUsersService {
       ...this.toActivity(activity.get(id)),
       phoneVerified: user.phoneVerified,
       identitySubmitted: user.identityNumber !== null,
+      verificationName: user.verificationName,
+      identityNumber: user.identityNumber,
+      verificationImageUrl: user.verificationImageKey
+        ? this.storageService.getPublicUrl(user.verificationImageKey)
+        : null,
+      verificationSubmittedAt: user.verificationSubmittedAt,
+      verificationReviewedAt: user.verificationReviewedAt,
+      verificationReviewReason: user.verificationReviewReason,
       lastLoginAt: lastLogin?.createdAt ?? null,
       listings: listings.map((listing) => {
         const cover =
@@ -253,6 +268,53 @@ export class AdminUsersService {
     });
   }
 
+  async reviewLandlordVerification(
+    actorId: string,
+    id: string,
+    approved: boolean,
+    reason?: string,
+  ) {
+    const normalizedReason = reason?.trim() ?? '';
+
+    if (!approved && !normalizedReason) {
+      throw new BadRequestException('Vui lòng nhập lý do từ chối');
+    }
+
+    return this.dataSource.transaction(async (manager) => {
+      const user = await manager.findOne(User, {
+        where: { id },
+        lock: { mode: 'pessimistic_write' },
+      });
+
+      if (!user) throw new NotFoundException('Không tìm thấy tài khoản');
+
+      if (user.verificationStatus !== LandlordVerificationStatus.PENDING) {
+        throw new ConflictException('Hồ sơ không còn ở trạng thái chờ duyệt');
+      }
+
+      await manager.update(User, id, {
+        verificationStatus: approved
+          ? null
+          : LandlordVerificationStatus.REJECTED,
+        landlordVerifiedAt: approved ? new Date() : null,
+        verificationReviewedAt: new Date(),
+        verificationReviewReason: approved ? null : normalizedReason,
+      });
+      await this.auditService.record(
+        manager,
+        actorId,
+        approved
+          ? 'landlord_verification.approve'
+          : 'landlord_verification.reject',
+        'user',
+        id,
+        approved ? 'Đã duyệt hồ sơ giấy tờ' : normalizedReason,
+      );
+
+      return { id, verificationStatus: approved ? 'verified' : 'rejected' };
+    });
+  }
+
   private async getCounts() {
     const [row] = await this.dataSource.query<
       {
@@ -261,6 +323,7 @@ export class AdminUsersService {
         landlords: string;
         admins: string;
         locked: string;
+        pending_review: string;
       }[]
     >(
       `SELECT
@@ -268,7 +331,8 @@ export class AdminUsersService {
         COUNT(*) FILTER (WHERE role_id = $1) AS students,
         COUNT(*) FILTER (WHERE role_id = $2) AS landlords,
         COUNT(*) FILTER (WHERE role_id = $3) AS admins,
-        COUNT(*) FILTER (WHERE is_active = false) AS locked
+        COUNT(*) FILTER (WHERE is_active = false) AS locked,
+        COUNT(*) FILTER (WHERE verification_status = 'pending_review') AS pending_review
       FROM users`,
       [UserRoleType.STUDENT, UserRoleType.LANDLORD, UserRoleType.ADMIN],
     );
@@ -279,6 +343,7 @@ export class AdminUsersService {
       landlords: Number(row?.landlords ?? 0),
       admins: Number(row?.admins ?? 0),
       locked: Number(row?.locked ?? 0),
+      pendingReview: Number(row?.pending_review ?? 0),
     };
   }
 
@@ -320,6 +385,11 @@ export class AdminUsersService {
       isActive: user.isActive,
       isVerified: user.isVerified,
       landlordVerifiedAt: user.landlordVerifiedAt,
+      verificationStatus: user.landlordVerifiedAt
+        ? 'verified'
+        : user.roleId === UserRoleType.LANDLORD
+          ? (user.verificationStatus ?? 'pending_verification')
+          : null,
       createdAt: user.createdAt,
     };
   }

@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -15,6 +16,8 @@ import {
   type UniversitySummary,
 } from '../universities/universities.service';
 import { User, RolePermission } from './entities';
+import { LandlordVerificationStatus } from './entities/user';
+import { R2StorageService } from '@core/storage';
 
 const STUDENT_UNIVERSITY_LIMIT = 1;
 
@@ -33,6 +36,7 @@ export class UsersService {
     private readonly dataSource: DataSource,
     private readonly locationsService: LocationsService,
     private readonly universitiesService: UniversitiesService,
+    private readonly storageService: R2StorageService,
   ) {}
 
   async getProfileStats(userId: string) {
@@ -60,17 +64,54 @@ export class UsersService {
     userId: string,
     dto: {
       identityNumber: string;
+      submissionId: string;
+      fullName: string;
+      documentImageKey: string;
       provinceCode?: string;
       wardCode?: string;
       streetAddress?: string;
     },
   ): Promise<User> {
+    if (!this.storageService.isStorageConfigured()) {
+      throw new BadRequestException('Chưa cấu hình nơi lưu ảnh giấy tờ');
+    }
+
+    if (!dto.documentImageKey.startsWith(`verifications/${userId}/`)) {
+      throw new BadRequestException('Ảnh giấy tờ không thuộc tài khoản này');
+    }
+
+    await this.storageService.assertValidImageObject(dto.documentImageKey);
     const address = await this.resolveAddress(dto);
 
-    await this.userRepository.update(userId, {
-      identityNumber: dto.identityNumber,
-      ...address,
-      landlordVerifiedAt: new Date(),
+    await this.dataSource.transaction(async (manager) => {
+      const current = await manager.findOne(User, {
+        where: { id: userId },
+        lock: { mode: 'pessimistic_write' },
+      });
+
+      if (!current) throw new NotFoundException('Không tìm thấy tài khoản');
+
+      if (current.verificationSubmissionId === dto.submissionId) return;
+
+      if (current.landlordVerifiedAt) {
+        throw new ConflictException('Tài khoản đã được xác minh');
+      }
+
+      if (current.verificationStatus === LandlordVerificationStatus.PENDING) {
+        throw new ConflictException('Hồ sơ đang chờ quản trị viên duyệt');
+      }
+
+      await manager.update(User, userId, {
+        identityNumber: dto.identityNumber,
+        verificationSubmissionId: dto.submissionId,
+        verificationName: dto.fullName.trim(),
+        verificationImageKey: dto.documentImageKey,
+        verificationStatus: LandlordVerificationStatus.PENDING,
+        verificationSubmittedAt: new Date(),
+        verificationReviewedAt: null,
+        verificationReviewReason: null,
+        ...address,
+      });
     });
 
     const user = await this.findProfileById(userId);
