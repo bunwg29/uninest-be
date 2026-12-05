@@ -11,6 +11,7 @@ import {
   Max,
   MaxLength,
   MinLength,
+  IsUUID,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
@@ -150,8 +151,12 @@ export class ProfileResponseDto {
   @ApiPropertyOptional() fullAddress!: string | null;
   @ApiProperty({ type: [String] }) interestedAreas!: string[];
   @ApiProperty() role!: string;
-  @ApiPropertyOptional({ enum: ['pending_verification', 'verified'] })
-  verificationStatus!: 'pending_verification' | 'verified' | null;
+  @ApiPropertyOptional({
+    enum: ['pending_verification', 'pending_review', 'rejected', 'verified'],
+  })
+  verificationStatus!:
+    'pending_verification' | 'pending_review' | 'rejected' | 'verified' | null;
+  @ApiPropertyOptional() verificationReviewReason!: string | null;
   @ApiProperty() stats!: {
     savedRooms: number;
     appointments: number;
@@ -161,6 +166,24 @@ export class ProfileResponseDto {
 }
 
 export class LandlordVerificationDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID('4', { message: 'Mã hồ sơ không hợp lệ' })
+  submissionId!: string;
+
+  @ApiProperty({ example: 'Nguyễn Văn A' })
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
+  @IsString({ message: 'Họ và tên không hợp lệ' })
+  @MinLength(2, { message: 'Họ và tên tối thiểu 2 ký tự' })
+  @MaxLength(150, { message: 'Họ và tên tối đa 150 ký tự' })
+  fullName!: string;
+
+  @ApiProperty({ example: 'verifications/<user-id>/photo.jpg' })
+  @IsString({ message: 'Ảnh giấy tờ không hợp lệ' })
+  @MaxLength(255, { message: 'Đường dẫn ảnh quá dài' })
+  documentImageKey!: string;
+
   @ApiProperty({ example: '048200012345', description: 'Số CCCD/CMND' })
   @Matches(/^(\d{9}|\d{12})$/, {
     message: 'Số CCCD/CMND phải gồm 9 hoặc 12 chữ số',

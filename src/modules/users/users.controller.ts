@@ -21,7 +21,7 @@ import { ChangePasswordDto } from '../auth/dtos';
 import { AuthService } from '../auth/services/auth.service';
 import { OtpService } from '../auth/services/otp.service';
 import { OtpType } from '../auth/entities/otp-code';
-import { User } from './entities/user';
+import { LandlordVerificationStatus, User } from './entities/user';
 import { UsersService } from './users.service';
 import {
   ConfirmAvatarDto,
@@ -121,6 +121,36 @@ export class UsersController {
     );
 
     return this.buildProfile(user);
+  }
+
+  @Post('landlord-verification/presign')
+  @Roles(UserRoleType.LANDLORD)
+  @UseGuards(RolesGuard)
+  @ApiOperation({ summary: 'Tạo URL tải ảnh giấy tờ của chủ trọ lên R2' })
+  async presignLandlordVerification(
+    @CurrentUser('userId') userId: string,
+    @Body() dto: PresignAvatarDto,
+  ) {
+    if (!this.r2StorageService.isStorageConfigured()) {
+      throw new BadRequestException('Chưa cấu hình nơi lưu ảnh giấy tờ');
+    }
+
+    const user = await this.usersService.findProfileById(userId);
+
+    if (!user) throw new BadRequestException('Không tìm thấy tài khoản');
+
+    if (
+      user.landlordVerifiedAt ||
+      user.verificationStatus === LandlordVerificationStatus.PENDING
+    ) {
+      throw new ConflictException('Tài khoản không thể nộp hồ sơ lúc này');
+    }
+
+    return this.r2StorageService.generatePresignedUploadUrlForImage(
+      dto.fileName,
+      dto.contentType,
+      `verifications/${userId}`,
+    );
   }
 
   @Post('avatar/presign')
@@ -335,8 +365,9 @@ export class UsersController {
         user.roleId === UserRoleType.LANDLORD
           ? user.landlordVerifiedAt
             ? 'verified'
-            : 'pending_verification'
+            : (user.verificationStatus ?? 'pending_verification')
           : null,
+      verificationReviewReason: user.verificationReviewReason,
       createdAt: user.createdAt,
     };
   }

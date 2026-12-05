@@ -2,6 +2,7 @@ import { ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsDateString,
   IsEnum,
+  IsIn,
   IsOptional,
   IsString,
   IsUUID,
@@ -104,6 +105,14 @@ export class AdminUsersQueryDto extends PaginationQueryDto {
   @IsOptional()
   @IsEnum(AdminUserStatus, { message: 'Trạng thái tài khoản không hợp lệ' })
   status?: AdminUserStatus;
+
+  @ApiPropertyOptional({
+    enum: ['pending_review'],
+    description: 'Lọc hồ sơ chủ trọ chờ duyệt',
+  })
+  @IsOptional()
+  @IsIn(['pending_review'], { message: 'Trạng thái hồ sơ không hợp lệ' })
+  reviewStatus?: 'pending_review';
 
   @ApiPropertyOptional({ enum: AdminUserSort, description: 'Cách sắp xếp' })
   @IsOptional()

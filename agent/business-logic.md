@@ -101,8 +101,9 @@ Sprint sau chỉ phụ thuộc sprint trước. Trong một sprint, mỗi nhóm 
 - Access token **1 giờ**. Refresh token tối đa **30 ngày không hoạt động**, xoay vòng mỗi lần làm mới, **bị thu hồi khi đăng xuất hoặc đổi mật khẩu**.
 - App: lưu token bằng `expo-secure-store`. Gặp 401 → làm mới token **đúng 1 lần** (có hàng đợi, không gọi refresh trùng) rồi gửi lại request. Refresh hỏng → xoá phiên, về màn Đăng nhập.
 - Đăng nhập xong điều hướng theo vai trò: Sinh viên → tab Sinh viên, Chủ trọ → tab Chủ trọ.
-- Chủ trọ mới ở trạng thái **"Chờ xác minh"** (`landlord_verified_at` rỗng) → **không được tạo tin** (`LANDLORD_NOT_VERIFIED`) cho tới khi gửi xác minh: số CCCD/CMND 9 hoặc 12 chữ số, địa chỉ liên hệ tuỳ chọn.
-- Xác minh Chủ trọ là **tự động**: gửi số CCCD/CMND hợp lệ → `landlord_verified_at` được ghi ngay, đăng tin được luôn. **Không có** luồng nộp ảnh giấy tờ hay Admin duyệt/từ chối/yêu cầu bổ sung hồ sơ (đã chốt; các màn L-21→L-23 và ADW-12 đã gỡ khỏi Figma).
+- Chủ trọ mới ở trạng thái **"Chưa nộp hồ sơ"** (`landlord_verified_at` rỗng) → **không được tạo tin** (`LANDLORD_NOT_VERIFIED`). Hồ sơ gồm họ tên trên giấy tờ, số CCCD/CMND 9 hoặc 12 chữ số và một ảnh giấy tờ; địa chỉ liên hệ tuỳ chọn.
+- App hỗ trợ nhận diện số giấy tờ bằng OCR đóng gói trên Android/iOS, cho phép tự nhập và luôn yêu cầu người dùng kiểm tra lại. Người đã đăng nhập có thể chuẩn bị hồ sơ offline. Nếu gửi thất bại, app lưu ảnh và dữ liệu trên thiết bị, thử gửi lại khi có kết nối; trạng thái local "Chờ gửi" chưa phải đã nộp.
+- Server nhận đủ hồ sơ và ảnh mới chuyển sang `pending_review`; Admin duyệt thì ghi `landlord_verified_at`, chủ trọ mới được đăng tin. Admin từ chối phải có lý do; chủ trọ thấy lý do và được gửi lại. API nộp hồ sơ hỗ trợ `submissionId` để gửi lại không tạo trùng. Ảnh giấy tờ bản demo lưu trong R2 public theo quyết định người giao việc.
 - Đổi mật khẩu: phải nhập đúng mật khẩu hiện tại, mật khẩu mới khác mật khẩu cũ.
 - Đổi email/số điện thoại: xác thực OTP gửi tới **giá trị mới**, không trùng tài khoản khác.
 - Chỉ chính chủ xem/sửa hồ sơ của mình. Admin không sửa hồ sơ thay người dùng.
@@ -111,8 +112,8 @@ Sprint sau chỉ phụ thuộc sprint trước. Trong một sprint, mỗi nhóm 
 
 **API (prefix `/api/v1`)**
 - `POST /auth/register`, `/auth/login`, `/auth/otp/send`, `/auth/otp/verify`, `/auth/refresh`, `/auth/logout`, `/auth/forgot-password`, `/auth/reset-password`, `GET /auth/me`, `PATCH /auth/change-password`.
-- Hồ sơ: `GET|PATCH /profile`, `POST /profile/change-password`, `POST /profile/landlord-verification`, `POST /profile/avatar/presign` + `/avatar/confirm`, `POST /profile/phone/request-otp|verify-otp`, `POST /profile/email/request-otp|verify-otp`.
-- `GET /profile` trả `verificationStatus` (`pending_verification` | `verified`) và số liệu thật (`savedRooms`, `appointments`).
+- Hồ sơ: `GET|PATCH /profile`, `POST /profile/change-password`, `POST /profile/landlord-verification/presign`, `POST /profile/landlord-verification`, `POST /profile/avatar/presign` + `/avatar/confirm`, `POST /profile/phone/request-otp|verify-otp`, `POST /profile/email/request-otp|verify-otp`.
+- `GET /profile` trả `verificationStatus` (`pending_verification` | `pending_review` | `rejected` | `verified`), `verificationReviewReason` và số liệu thật (`savedRooms`, `appointments`).
 - Danh mục: `GET /universities?keyword=&limit=`, `GET /locations/provinces`, `GET /locations/provinces/:code/wards`.
 - Đăng nhập gửi kèm `deviceId`, `deviceName` để lưu phiên theo thiết bị.
 

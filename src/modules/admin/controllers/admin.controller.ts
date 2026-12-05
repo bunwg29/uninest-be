@@ -163,6 +163,30 @@ export class AdminController {
     return this.usersService.setLocked(actorId, id, false, dto.reason);
   }
 
+  @Patch('users/:id/landlord-verification/approve')
+  @ApiOperation({ summary: 'Duyệt hồ sơ xác minh chủ trọ' })
+  approveLandlordVerification(
+    @CurrentUser('userId') actorId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.usersService.reviewLandlordVerification(actorId, id, true);
+  }
+
+  @Patch('users/:id/landlord-verification/reject')
+  @ApiOperation({ summary: 'Từ chối hồ sơ xác minh chủ trọ' })
+  rejectLandlordVerification(
+    @CurrentUser('userId') actorId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: AdminReasonDto,
+  ) {
+    return this.usersService.reviewLandlordVerification(
+      actorId,
+      id,
+      false,
+      dto.reason,
+    );
+  }
+
   @Get('audit-logs')
   @ApiOperation({ summary: 'Tra cứu nhật ký hành động quản trị' })
   getAuditLogs(@Query() query: AdminAuditQueryDto) {

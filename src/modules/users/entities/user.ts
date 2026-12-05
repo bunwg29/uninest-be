@@ -14,6 +14,11 @@ import { Role } from './role';
 import type { RefreshToken } from '../../auth/entities/refresh-token';
 import type { Province, Ward } from '../../locations/entities';
 
+export enum LandlordVerificationStatus {
+  PENDING = 'pending_review',
+  REJECTED = 'rejected',
+}
+
 @Entity('users')
 export class User {
   @PrimaryGeneratedColumn('uuid')
@@ -88,6 +93,27 @@ export class User {
 
   @Column({ type: 'timestamptz', name: 'landlord_verified_at', nullable: true })
   landlordVerifiedAt!: Date | null;
+
+  @Column({ type: 'uuid', nullable: true })
+  verificationSubmissionId!: string | null;
+
+  @Column({ type: 'varchar', length: 20, nullable: true })
+  verificationStatus!: LandlordVerificationStatus | null;
+
+  @Column({ type: 'varchar', length: 150, nullable: true })
+  verificationName!: string | null;
+
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  verificationImageKey!: string | null;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  verificationSubmittedAt!: Date | null;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  verificationReviewedAt!: Date | null;
+
+  @Column({ type: 'varchar', length: 500, nullable: true })
+  verificationReviewReason!: string | null;
 
   @Column({ type: 'boolean', name: 'is_premium', default: false })
   isPremium!: boolean;
